@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Live Guessing Game · Portfolio Ready</title>
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <style>
+      /* ---------- MODERN PORTFOLIO UI ---------- */
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      body {
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        background: linear-gradient(145deg, #f5f7fc 0%, #e9eef4 100%);
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        margin: 0;
+      }
+
+      .container {
+        width: 100%;
+        max-width: 900px;
+        background: rgba(255, 255, 255, 0.85);
+        backdrop-filter: blur(4px);
+        border-radius: 32px;
+        box-shadow: 
+          0 25px 50px -10px rgba(0, 0, 0, 0.15),
+          0 0 0 1px rgba(255, 255, 255, 0.6) inset;
+        display: flex;
+        flex-direction: column;
+        height: 90vh;
+        max-height: 820px;
+        overflow: hidden;
+        transition: all 0.2s;
+      }
+
+      /* header */
+      .header {
+        background: linear-gradient(105deg, #1e2b5e 0%, #2a3f7a 100%);
+        color: white;
+        padding: 18px 24px;
+        text-align: center;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+      }
+      .header h2 {
+        font-weight: 600;
+        font-size: 1.6rem;
+        letter-spacing: -0.02em;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+      }
+      .header h2::before {
+        content: "🎲";
+        font-size: 1.9rem;
+        filter: drop-shadow(0 2px 4px rgba(0,0,0,0.2));
+      }
+
+      /* setup area — glassmorphic */
+      .setup-area {
+        padding: 24px 28px;
+        background: rgba(255, 255, 255, 0.6);
+        backdrop-filter: blur(8px);
+        border-bottom: 1px solid rgba(200, 210, 230, 0.5);
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px 16px;
+      }
+      .setup-area input {
+        flex: 1 1 200px;
+        padding: 12px 16px;
+        border-radius: 60px;
+        border: 1.5px solid #d0d9e8;
+        background: white;
+        font-size: 1rem;
+        transition: all 0.2s;
+        outline: none;
+        font-family: inherit;
+      }
+      .setup-area input:focus {
+        border-color: #2a3f7a;
+        box-shadow: 0 0 0 4px rgba(42, 63, 122, 0.12);
+      }
+      .setup-area input::placeholder {
+        color: #8b9bb5;
+        font-weight: 400;
+      }
+      .setup-area button {
+        padding: 12px 22px;
+        border-radius: 60px;
+        border: none;
+        font-weight: 600;
+        font-size: 0.95rem;
+        cursor: pointer;
+        transition: 0.2s;
+        background: #2a3f7a;
+        color: white;
+        box-shadow: 0 4px 8px rgba(42, 63, 122, 0.2);
+        letter-spacing: 0.01em;
+        flex: 0 0 auto;
+        white-space: nowrap;
+      }
+      .setup-area button:hover {
+        background: #1e2b5e;
+        transform: translateY(-1px);
+        box-shadow: 0 8px 14px rgba(42, 63, 122, 0.25);
+      }
+      .setup-area button:active {
+        transform: translateY(1px);
+        box-shadow: 0 2px 4px rgba(42, 63, 122, 0.2);
+      }
+      #createGameBtn {
+        background: #1f8b4c;
+        box-shadow: 0 4px 8px rgba(31, 139, 76, 0.2);
+      }
+      #createGameBtn:hover {
+        background: #146a39;
+      }
+      #joinGameBtn {
+        background: #2a3f7a;
+      }
+
+      /* game info bar */
+      .game-info {
+        display: none;
+        padding: 12px 24px;
+        background: rgba(255, 255, 255, 0.75);
+        backdrop-filter: blur(4px);
+        border-bottom: 1px solid rgba(200, 210, 230, 0.5);
+        font-weight: 600;
+        font-size: 0.9rem;
+        color: #1e2b5e;
+        letter-spacing: 0.01em;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 20px;
+      }
+      .game-info span {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      #roomInfo {
+        background: #eef2fa;
+        padding: 4px 12px;
+        border-radius: 40px;
+        font-family: 'SF Mono', 'Fira Code', monospace;
+        font-size: 0.85rem;
+        font-weight: 500;
+        color: #1e2b5e;
+      }
+      #playerCount {
+        background: #d9e3f5;
+        padding: 4px 12px;
+        border-radius: 40px;
+      }
+      #timerInfo {
+        background: #fff3e0;
+        padding: 4px 12px;
+        border-radius: 40px;
+        color: #b45b0a;
+        font-weight: 700;
+      }
+      #scoreInfo {
+        background: #e2f0e6;
+        padding: 4px 12px;
+        border-radius: 40px;
+        color: #1f6b3a;
+      }
+
+      /* chat area */
+      .chat-area {
+        flex: 1;
+        overflow-y: auto;
+        padding: 24px 28px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        background: rgba(255, 255, 255, 0.4);
+        scroll-behavior: smooth;
+      }
+      .chat-area::-webkit-scrollbar {
+        width: 6px;
+      }
+      .chat-area::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      .chat-area::-webkit-scrollbar-thumb {
+        background: #b8c5db;
+        border-radius: 12px;
+      }
+
+      /* messages */
+      .message {
+        max-width: 75%;
+        padding: 12px 18px;
+        border-radius: 24px;
+        word-wrap: break-word;
+        font-size: 0.95rem;
+        line-height: 1.45;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.02);
+        animation: fadeIn 0.15s ease-out;
+      }
+      @keyframes fadeIn {
+        from { opacity: 0; transform: translateY(6px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+
+      .message.system {
+        align-self: center;
+        background: #fef9e7;
+        color: #7a5d1b;
+        font-style: normal;
+        max-width: 90%;
+        text-align: center;
+        font-size: 0.9rem;
+        border-radius: 40px;
+        padding: 10px 22px;
+        border: 1px solid #f0e3c0;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02);
+        font-weight: 500;
+      }
+      .message.other {
+        align-self: flex-start;
+        background: white;
+        color: #1e2b5e;
+        border: 1px solid #dbe2ed;
+        border-bottom-left-radius: 6px;
+      }
+      .message.self {
+        align-self: flex-end;
+        background: #2a3f7a;
+        color: white;
+        border-bottom-right-radius: 6px;
+        box-shadow: 0 6px 14px rgba(42, 63, 122, 0.2);
+        border: none;
+      }
+      .message .username {
+        font-weight: 700;
+        font-size: 0.75rem;
+        display: block;
+        margin-bottom: 4px;
+        letter-spacing: 0.02em;
+        opacity: 0.8;
+        text-transform: uppercase;
+      }
+      .message.other .username {
+        color: #3a4d7a;
+      }
+      .message.self .username {
+        color: #cbd6f0;
+      }
+
+      /* input area */
+      .input-area {
+        display: none;
+        padding: 18px 24px;
+        background: rgba(255, 255, 255, 0.8);
+        backdrop-filter: blur(8px);
+        border-top: 1px solid rgba(200, 210, 230, 0.5);
+        align-items: center;
+        gap: 12px;
+      }
+      .input-area input {
+        flex: 1;
+        padding: 14px 22px;
+        border-radius: 60px;
+        border: 1.5px solid #d0d9e8;
+        background: white;
+        font-size: 1rem;
+        outline: none;
+        transition: all 0.2s;
+        font-family: inherit;
+      }
+      .input-area input:focus {
+        border-color: #2a3f7a;
+        box-shadow: 0 0 0 4px rgba(42, 63, 122, 0.12);
+      }
+      .input-area button {
+        padding: 14px 30px;
+        border-radius: 60px;
+        background: #2a3f7a;
+        color: white;
+        border: none;
+        font-weight: 600;
+        font-size: 0.95rem;
+        cursor: pointer;
+        transition: 0.2s;
+        box-shadow: 0 4px 10px rgba(42, 63, 122, 0.25);
+        white-space: nowrap;
+        letter-spacing: 0.01em;
+      }
+      .input-area button:hover {
+        background: #1e2b5e;
+        transform: translateY(-1px);
+        box-shadow: 0 8px 16px rgba(42, 63, 122, 0.3);
+      }
+      .input-area button:active {
+        transform: translateY(1px);
+      }
+
+      /* hidden */
+      .hidden {
+        display: none !important;
+      }
+
+      /* responsive tweaks */
+      @media (max-width: 600px) {
+        body { padding: 8px; }
+        .container { border-radius: 24px; height: 96vh; }
+        .setup-area { padding: 18px; flex-direction: column; align-items: stretch; }
+        .setup-area input, .setup-area button { width: 100%; flex: 1 1 auto; }
+        .game-info { font-size: 0.8rem; gap: 8px; }
+        .chat-area { padding: 18px; }
+        .message { max-width: 88%; padding: 10px 14px; font-size: 0.9rem; }
+        .input-area { padding: 14px; }
+        .input-area button { padding: 14px 20px; }
+      }
+
+      /* subtle divider */
+      .game-info span:not(:last-child)::after {
+        content: "•";
+        margin-left: 12px;
+        color: #b8c5db;
+        font-weight: 400;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <div class="header">
+        <h2>Live Guessing Game</h2>
+      </div>
+
+      <!-- Setup Area -->
+      <div class="setup-area" id="setupArea">
+        <input
+          type="text"
+          id="usernameInput"
+          placeholder="Enter your username"
+          required
+        />
+        <button id="createGameBtn">Create Game (Game Master)</button>
+        <input
+          type="text"
+          id="roomIdInput"
+          placeholder="Enter Room ID to join"
+        />
+        <button id="joinGameBtn">Join Game</button>
+      </div>
+
+      <!-- Game Info Bar -->
+      <div class="game-info" id="gameInfo">
+        <span id="roomInfo">Room: -</span>
+        <span id="playerCount">Players: 0</span>
+        <span id="timerInfo">Time: -</span>
+        <span id="scoreInfo">My Score: 0</span>
+      </div>
+
+      <!-- Chat / Game Interface -->
+      <div class="chat-area" id="chatArea">
+        <!-- Messages will appear here -->
+      </div>
+
+      <!-- Input Area -->
+      <div class="input-area" id="inputArea">
+        <input
+          type="text"
+          id="messageInput"
+          placeholder="Type your guess or message..."
+        />
+        <button id="sendBtn">Send</button>
+      </div>
+    </div>
+
+    <script>
+      const socket = io();
+
+      // DOM Elements
+      const setupArea = document.getElementById("setupArea");
+      const gameInfo = document.getElementById("gameInfo");
+      const chatArea = document.getElementById("chatArea");
+      const inputArea = document.getElementById("inputArea");
+      const messageInput = document.getElementById("messageInput");
+
+      let myUsername = "";
+      let isGameMaster = false;
+      let currentRoomId = "";
+
+      // --- UI Helper Functions ---
+      const addMessage = (text, type = "system", username = "") => {
+        const msgDiv = document.createElement("div");
+        msgDiv.classList.add("message", type);
+        if (username && type !== "system") {
+          msgDiv.innerHTML = `<span class="username">${username}</span>${text}`;
+        } else {
+          msgDiv.textContent = text;
+        }
+        chatArea.appendChild(msgDiv);
+        chatArea.scrollTop = chatArea.scrollHeight;
+      };
+
+      // --- Setup Events ---
+      document.getElementById("createGameBtn").onclick = () => {
+        myUsername =
+          document.getElementById("usernameInput").value.trim() || "Master";
+        isGameMaster = true;
+        socket.emit("create_game", { username: myUsername });
+      };
+
+      document.getElementById("joinGameBtn").onclick = () => {
+        myUsername =
+          document.getElementById("usernameInput").value.trim() || "Player";
+        const roomId = document.getElementById("roomIdInput").value.trim();
+        if (!roomId) return alert("Please enter a Room ID");
+        socket.emit("join_game", { username: myUsername, roomId });
+      };
+
+      // --- Socket Events ---
+      socket.on("game_created", (data) => {
+        currentRoomId = data.roomId;
+        addMessage(
+          `Game created! Share this Room ID with friends: ${currentRoomId}`,
+        );
+        enterGameUI();
+      });
+
+      socket.on("game_joined", (data) => {
+        currentRoomId = data.roomId;
+        addMessage(`Joined game successfully!`);
+        enterGameUI();
+      });
+
+      socket.on("error", (data) => addMessage(`Error: ${data.message}`));
+
+      socket.on("player_update", (data) => {
+        document.getElementById("roomInfo").textContent =
+          `Room: ${currentRoomId.substring(0, 8)}...`;
+        document.getElementById("playerCount").textContent =
+          `Players: ${data.playerCount}`;
+
+        // Update Game Master UI prompt
+        if (data.gameMasterId === socket.id) {
+          isGameMaster = true;
+          if (data.status === "waiting" && data.playerCount > 2) {
+            addMessage(
+              "You are the Game Master. Type '/start' to begin, or '/q [question] | [answer]' to set a question.",
+            );
+          }
+        }
+      });
+
+      socket.on("receive_message", (data) => {
+        const type = data.username === myUsername ? "self" : "other";
+        addMessage(data.message, type, data.username);
+      });
+
+      socket.on("game_started", (data) => {
+        addMessage(`--- GAME STARTED ---`);
+        addMessage(`Question: ${data.question}`);
+        addMessage(`You have 60 seconds and 3 attempts. Good luck!`);
+      });
+
+      socket.on("timer_update", (data) => {
+        document.getElementById("timerInfo").textContent =
+          `Time: ${data.timeLeft}s`;
+      });
+
+      socket.on("guess_result", (data) => {
+        addMessage(data.message, "system");
+      });
+
+      socket.on("round_ended", (data) => {
+        if (data.winner) {
+          addMessage(
+            `🎉 ${data.winner} won the round! The answer was: ${data.answer}`,
+          );
+          if (data.winner === myUsername)
+            addMessage("🏆 YOU HAVE WON! +10 Points!");
+        } else {
+          addMessage(
+            `⏰ Time's up! No one guessed it. The answer was: ${data.answer}`,
+          );
+        }
+      });
+
+      socket.on("next_round", (data) => {
+        addMessage(`--- NEXT ROUND ---`);
+        if (data.newGameMasterId === socket.id) {
+          addMessage(
+            `You are the new Game Master! Type '/q [question] | [answer]' to set the next question.`,
+          );
+        } else {
+          addMessage(
+            `${data.newGameMasterUsername} is the new Game Master. Wait for them to set a question.`,
+          );
+        }
+      });
+
+      // --- Input Handling ---
+      const enterGameUI = () => {
+        setupArea.classList.add("hidden");
+        gameInfo.style.display = "flex";
+        inputArea.style.display = "flex";
+      };
+
+      document.getElementById("sendBtn").onclick = sendMessage;
+      messageInput.addEventListener("keypress", (e) => {
+        if (e.key === "Enter") sendMessage();
+      });
+
+      function sendMessage() {
+        const text = messageInput.value.trim();
+        if (!text) return;
+        messageInput.value = "";
+
+        // Handle local commands for Game Master
+        if (isGameMaster && text.startsWith("/")) {
+          if (text.toLowerCase() === "/start") {
+            socket.emit("start_game");
+            return;
+          }
+          if (text.startsWith("/q")) {
+            const parts = text.substring(2).split("|");
+            if (parts.length === 2) {
+              socket.emit("create_question", {
+                question: parts[0].trim(),
+                answer: parts[1].trim(),
+              });
+              addMessage(`Question set! Type '/start' when players are ready.`);
+              return;
+            } else {
+              addMessage("Invalid format. Use: /q [question] | [answer]");
+              return;
+            }
+          }
+        }
+
+        socket.emit("send_message", { message: text });
+
+        socket.emit("submit_guess", { guess: text });
+      }
+    </script>
+  </body>
+</html>
