@@ -140,7 +140,6 @@
         font-size: 0.9rem;
         color: #1e2b5e;
         letter-spacing: 0.01em;
-        display: flex;
         flex-wrap: wrap;
         align-items: center;
         gap: 8px 20px;
@@ -176,6 +175,47 @@
         padding: 4px 12px;
         border-radius: 40px;
         color: #1f6b3a;
+      }
+
+      /* NEW: Live Scoreboard */
+      .scoreboard {
+        display: none;
+        padding: 12px 24px;
+        background: rgba(255, 255, 255, 0.6);
+        backdrop-filter: blur(8px);
+        border-bottom: 1px solid rgba(200, 210, 230, 0.5);
+      }
+      .scoreboard h4 {
+        margin: 0 0 10px 0;
+        font-size: 0.8rem;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #1e2b5e;
+        font-weight: 700;
+      }
+      .score-list {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+      .score-item {
+        padding: 6px 14px;
+        border-radius: 40px;
+        font-size: 0.85rem;
+        font-weight: 600;
+        background: rgba(255, 255, 255, 0.8);
+        border: 1px solid #d0d9e8;
+        color: #1e2b5e;
+        transition: all 0.2s;
+      }
+      .score-item.current-user {
+        background: #d4edda;
+        border-color: #c3e6cb;
+        color: #155724;
+        box-shadow: 0 2px 6px rgba(21, 87, 36, 0.1);
       }
 
       /* chat area */
@@ -367,6 +407,14 @@
         <span id="scoreInfo">My Score: 0</span>
       </div>
 
+      <!-- NEW: Live Scoreboard -->
+      <div class="scoreboard" id="scoreboard">
+        <h4>🏆 Live Scoreboard</h4>
+        <ul class="score-list" id="scoreList">
+          <!-- Scores will be injected here -->
+        </ul>
+      </div>
+
       <!-- Chat / Game Interface -->
       <div class="chat-area" id="chatArea">
         <!-- Messages will appear here -->
@@ -389,6 +437,7 @@
       // DOM Elements
       const setupArea = document.getElementById("setupArea");
       const gameInfo = document.getElementById("gameInfo");
+      const scoreboard = document.getElementById("scoreboard");
       const chatArea = document.getElementById("chatArea");
       const inputArea = document.getElementById("inputArea");
       const messageInput = document.getElementById("messageInput");
@@ -410,17 +459,38 @@
         chatArea.scrollTop = chatArea.scrollHeight;
       };
 
+      // NEW: Helper function to update the scoreboard UI
+      const updateScoreboard = (players) => {
+        const scoreList = document.getElementById("scoreList");
+        scoreList.innerHTML = ""; // Clear current scores
+
+        // Sort players by score descending
+        const sortedPlayers = [...players].sort((a, b) => b.score - a.score);
+
+        sortedPlayers.forEach((player) => {
+          const li = document.createElement("li");
+          li.classList.add("score-item");
+          
+          // Highlight current user with a crown
+          if (player.id === socket.id) {
+            li.classList.add("current-user");
+            li.textContent = `👑 ${player.username}: ${player.score} pts`;
+          } else {
+            li.textContent = `${player.username}: ${player.score} pts`;
+          }
+          scoreList.appendChild(li);
+        });
+      };
+
       // --- Setup Events ---
       document.getElementById("createGameBtn").onclick = () => {
-        myUsername =
-          document.getElementById("usernameInput").value.trim() || "Master";
+        myUsername = document.getElementById("usernameInput").value.trim() || "Master";
         isGameMaster = true;
         socket.emit("create_game", { username: myUsername });
       };
 
       document.getElementById("joinGameBtn").onclick = () => {
-        myUsername =
-          document.getElementById("usernameInput").value.trim() || "Player";
+        myUsername = document.getElementById("usernameInput").value.trim() || "Player";
         const roomId = document.getElementById("roomIdInput").value.trim();
         if (!roomId) return alert("Please enter a Room ID");
         socket.emit("join_game", { username: myUsername, roomId });
@@ -429,9 +499,7 @@
       // --- Socket Events ---
       socket.on("game_created", (data) => {
         currentRoomId = data.roomId;
-        addMessage(
-          `Game created! Share this Room ID with friends: ${currentRoomId}`,
-        );
+        addMessage(`Game created! Share this Room ID with friends: ${currentRoomId}`);
         enterGameUI();
       });
 
@@ -444,18 +512,18 @@
       socket.on("error", (data) => addMessage(`Error: ${data.message}`));
 
       socket.on("player_update", (data) => {
-        document.getElementById("roomInfo").textContent =
-          `Room: ${currentRoomId.substring(0, 8)}...`;
-        document.getElementById("playerCount").textContent =
-          `Players: ${data.playerCount}`;
+        document.getElementById("roomInfo").textContent = `Room: ${currentRoomId.substring(0, 8)}...`;
+        document.getElementById("playerCount").textContent = `Players: ${data.playerCount}`;
+
+        // NEW: Show and update scoreboard
+        scoreboard.style.display = "block";
+        updateScoreboard(data.players);
 
         // Update Game Master UI prompt
         if (data.gameMasterId === socket.id) {
           isGameMaster = true;
           if (data.status === "waiting" && data.playerCount > 2) {
-            addMessage(
-              "You are the Game Master. Type '/start' to begin, or '/q [question] | [answer]' to set a question.",
-            );
+            addMessage("You are the Game Master. Type '/start' to begin, or '/q [question] | [answer]' to set a question.");
           }
         }
       });
@@ -472,8 +540,7 @@
       });
 
       socket.on("timer_update", (data) => {
-        document.getElementById("timerInfo").textContent =
-          `Time: ${data.timeLeft}s`;
+        document.getElementById("timerInfo").textContent = `Time: ${data.timeLeft}s`;
       });
 
       socket.on("guess_result", (data) => {
@@ -482,29 +549,24 @@
 
       socket.on("round_ended", (data) => {
         if (data.winner) {
-          addMessage(
-            `🎉 ${data.winner} won the round! The answer was: ${data.answer}`,
-          );
-          if (data.winner === myUsername)
-            addMessage("🏆 YOU HAVE WON! +10 Points!");
+          addMessage(`🎉 ${data.winner} won the round! The answer was: ${data.answer}`);
+          if (data.winner === myUsername) addMessage("🏆 YOU HAVE WON! +10 Points!");
         } else {
-          addMessage(
-            `⏰ Time's up! No one guessed it. The answer was: ${data.answer}`,
-          );
+          addMessage(`⏰ Time's up! No one guessed it. The answer was: ${data.answer}`);
         }
+        // NEW: Update scoreboard with new scores
+        if (data.players) updateScoreboard(data.players);
       });
 
       socket.on("next_round", (data) => {
         addMessage(`--- NEXT ROUND ---`);
         if (data.newGameMasterId === socket.id) {
-          addMessage(
-            `You are the new Game Master! Type '/q [question] | [answer]' to set the next question.`,
-          );
+          addMessage(`You are the new Game Master! Type '/q [question] | [answer]' to set the next question.`);
         } else {
-          addMessage(
-            `${data.newGameMasterUsername} is the new Game Master. Wait for them to set a question.`,
-          );
+          addMessage(`${data.newGameMasterUsername} is the new Game Master. Wait for them to set a question.`);
         }
+        // NEW: Update scoreboard
+        if (data.players) updateScoreboard(data.players);
       });
 
       // --- Input Handling ---
@@ -547,7 +609,6 @@
         }
 
         socket.emit("send_message", { message: text });
-
         socket.emit("submit_guess", { guess: text });
       }
     </script>
